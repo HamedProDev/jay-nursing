@@ -26,8 +26,12 @@ import {
   UserPlus,
   GraduationCap,
   Plus,
+  FileQuestion,
+  Video,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import QuizManager from "@/components/admin/QuizManager";
+import LessonManager from "@/components/admin/LessonManager";
 
 interface Profile {
   id: string;
@@ -258,6 +262,8 @@ const AdminDashboard = () => {
     { id: "overview", label: "Overview", icon: BarChart3 },
     { id: "users", label: "Users", icon: Users },
     { id: "courses", label: "Courses", icon: BookOpen },
+    { id: "lessons", label: "Lessons", icon: Video },
+    { id: "quizzes", label: "Quizzes", icon: FileQuestion },
     { id: "messages", label: "Messages", icon: MessageSquare },
     { id: "settings", label: "Settings", icon: Settings },
   ];
@@ -341,6 +347,8 @@ const AdminDashboard = () => {
             {activeTab === "overview" && "Dashboard Overview"}
             {activeTab === "users" && "User Management"}
             {activeTab === "courses" && "Course Management"}
+            {activeTab === "lessons" && "Lesson Management"}
+            {activeTab === "quizzes" && "Quiz Management"}
             {activeTab === "messages" && "Messages"}
             {activeTab === "settings" && "Settings"}
           </h1>
@@ -579,6 +587,20 @@ const AdminDashboard = () => {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Lessons Tab */}
+            {activeTab === "lessons" && (
+              <div className="bg-card rounded-xl p-6 shadow-card">
+                <LessonManager />
+              </div>
+            )}
+
+            {/* Quizzes Tab */}
+            {activeTab === "quizzes" && (
+              <div className="bg-card rounded-xl p-6 shadow-card">
+                <QuizManager />
               </div>
             )}
 
