@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Menu, X, Heart, User, LogOut, LayoutDashboard, Shield } from "lucide-react";
+import { Menu, X, Heart, LogOut, LayoutDashboard, Shield } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,8 +18,8 @@ const Header = () => {
 
   const navLinks = [
     { label: "Home", href: "/" },
-    { label: "Courses", href: "#courses" },
-    { label: "Community", href: "#community" },
+    { label: "Courses", href: "/courses" },
+    { label: "Chat", href: "/chat" },
     { label: "About", href: "#about" },
   ];
 
@@ -42,12 +42,21 @@ const Header = () => {
           <ul className="hidden md:flex items-center gap-8">
             {navLinks.map((link) => (
               <li key={link.label}>
-                <a
-                  href={link.href}
-                  className="font-medium transition-colors duration-300 hover:text-primary text-foreground"
-                >
-                  {link.label}
-                </a>
+                {link.href.startsWith('/') ? (
+                  <Link
+                    to={link.href}
+                    className="font-medium transition-colors duration-300 hover:text-primary text-foreground"
+                  >
+                    {link.label}
+                  </Link>
+                ) : (
+                  <a
+                    href={link.href}
+                    className="font-medium transition-colors duration-300 hover:text-primary text-foreground"
+                  >
+                    {link.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -119,13 +128,23 @@ const Header = () => {
             <ul className="flex flex-col gap-4 mb-4">
               {navLinks.map((link) => (
                 <li key={link.label}>
-                  <a
-                    href={link.href}
-                    className="block py-2 font-medium transition-colors duration-300 hover:text-primary text-foreground"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    {link.label}
-                  </a>
+                  {link.href.startsWith('/') ? (
+                    <Link
+                      to={link.href}
+                      className="block py-2 font-medium transition-colors duration-300 hover:text-primary text-foreground"
+                      onClick={() => setIsMenuOpen(false)}
+                    >
+                      {link.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={link.href}
+                      className="block py-2 font-medium transition-colors duration-300 hover:text-primary text-foreground"
+                      onClick={() => setIsMenuOpen(false)}
+                    >
+                      {link.label}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
