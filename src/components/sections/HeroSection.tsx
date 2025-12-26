@@ -1,7 +1,52 @@
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { BookOpen, Users, Award } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 
 const HeroSection = () => {
+  const [stats, setStats] = useState({
+    coursesCount: 0,
+    studentsCount: 0,
+    successRate: 0,
+  });
+
+  useEffect(() => {
+    fetchStats();
+  }, []);
+
+  const fetchStats = async () => {
+    // Fetch published courses count
+    const { count: coursesCount } = await supabase
+      .from("courses")
+      .select("*", { count: "exact", head: true })
+      .eq("is_published", true);
+
+    // Fetch total enrolled students (unique users)
+    const { data: enrollments } = await supabase
+      .from("course_enrollments")
+      .select("user_id");
+    
+    const uniqueStudents = new Set(enrollments?.map(e => e.user_id) || []);
+
+    // Calculate success rate from quiz attempts
+    const { data: attempts } = await supabase
+      .from("student_quiz_attempts")
+      .select("passed")
+      .not("completed_at", "is", null);
+
+    let successRate = 0;
+    if (attempts && attempts.length > 0) {
+      const passedCount = attempts.filter(a => a.passed).length;
+      successRate = Math.round((passedCount / attempts.length) * 100);
+    }
+
+    setStats({
+      coursesCount: coursesCount || 0,
+      studentsCount: uniqueStudents.size,
+      successRate,
+    });
+  };
+
   return (
     <section className="gradient-hero text-primary-foreground py-20 md:py-24 rounded-b-3xl mb-16">
       <div className="container text-center">
@@ -28,22 +73,22 @@ const HeroSection = () => {
             <div className="bg-primary-foreground/20 rounded-full p-4 mb-3">
               <BookOpen className="w-8 h-8" />
             </div>
-            <span className="text-3xl font-bold">50+</span>
-            <span className="text-sm opacity-80">Expert Courses</span>
+            <span className="text-3xl font-bold">{stats.coursesCount}</span>
+            <span className="text-sm opacity-80">Published Courses</span>
           </div>
           <div className="flex flex-col items-center">
             <div className="bg-primary-foreground/20 rounded-full p-4 mb-3">
               <Users className="w-8 h-8" />
             </div>
-            <span className="text-3xl font-bold">10,000+</span>
-            <span className="text-sm opacity-80">Active Students</span>
+            <span className="text-3xl font-bold">{stats.studentsCount}</span>
+            <span className="text-sm opacity-80">Enrolled Students</span>
           </div>
           <div className="flex flex-col items-center">
             <div className="bg-primary-foreground/20 rounded-full p-4 mb-3">
               <Award className="w-8 h-8" />
             </div>
-            <span className="text-3xl font-bold">95%</span>
-            <span className="text-sm opacity-80">Success Rate</span>
+            <span className="text-3xl font-bold">{stats.successRate}%</span>
+            <span className="text-sm opacity-80">Quiz Pass Rate</span>
           </div>
         </div>
       </div>
