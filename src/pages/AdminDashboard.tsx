@@ -4,6 +4,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import CourseForm from "@/components/courses/CourseForm";
+import CourseCard from "@/components/courses/CourseCard";
+import {
   Heart,
   Users,
   BookOpen,
@@ -15,9 +23,9 @@ import {
   Home,
   Shield,
   MessageSquare,
-  TrendingUp,
   UserPlus,
   GraduationCap,
+  Plus,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -34,11 +42,24 @@ interface UserRole {
   role: string;
 }
 
+interface Course {
+  id: string;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  instructor_name: string | null;
+  duration: string | null;
+  level: string | null;
+  price: number | null;
+  is_published: boolean;
+}
+
 interface DashboardStats {
   totalUsers: number;
   totalStudents: number;
   totalInstructors: number;
   newUsersThisMonth: number;
+  totalCourses: number;
 }
 
 const AdminDashboard = () => {
@@ -46,13 +67,18 @@ const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState("overview");
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     totalUsers: 0,
     totalStudents: 0,
     totalInstructors: 0,
     newUsersThisMonth: 0,
+    totalCourses: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [formLoading, setFormLoading] = useState(false);
 
   const { user, signOut, isAdmin } = useAuth();
   const navigate = useNavigate();
@@ -86,6 +112,15 @@ const AdminDashboard = () => {
       if (rolesError) throw rolesError;
       setUserRoles(rolesData || []);
 
+      // Fetch all courses
+      const { data: coursesData, error: coursesError } = await supabase
+        .from("courses")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (coursesError) throw coursesError;
+      setCourses(coursesData || []);
+
       // Calculate stats
       const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -95,12 +130,14 @@ const AdminDashboard = () => {
       const totalInstructors = rolesData?.filter((r) => r.role === "instructor").length || 0;
       const newUsersThisMonth =
         profilesData?.filter((p) => new Date(p.created_at) >= startOfMonth).length || 0;
+      const totalCourses = coursesData?.length || 0;
 
       setStats({
         totalUsers,
         totalStudents,
         totalInstructors,
         newUsersThisMonth,
+        totalCourses,
       });
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -121,6 +158,100 @@ const AdminDashboard = () => {
   const handleSignOut = async () => {
     await signOut();
     navigate("/");
+  };
+
+  const handleCreateCourse = async (data: any) => {
+    setFormLoading(true);
+    try {
+      const { data: newCourse, error } = await supabase
+        .from("courses")
+        .insert({
+          ...data,
+          created_by: user?.id,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setCourses((prev) => [newCourse, ...prev]);
+      setStats((prev) => ({ ...prev, totalCourses: prev.totalCourses + 1 }));
+      setIsFormOpen(false);
+      toast({
+        title: "Course Created",
+        description: `"${newCourse.title}" has been created`,
+      });
+    } catch (error) {
+      console.error("Error creating course:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create course",
+        variant: "destructive",
+      });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleUpdateCourse = async (data: any) => {
+    if (!editingCourse) return;
+    
+    setFormLoading(true);
+    try {
+      const { data: updatedCourse, error } = await supabase
+        .from("courses")
+        .update(data)
+        .eq("id", editingCourse.id)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setCourses((prev) =>
+        prev.map((c) => (c.id === editingCourse.id ? updatedCourse : c))
+      );
+      setEditingCourse(null);
+      toast({
+        title: "Course Updated",
+        description: `"${updatedCourse.title}" has been updated`,
+      });
+    } catch (error) {
+      console.error("Error updating course:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update course",
+        variant: "destructive",
+      });
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleDeleteCourse = async (courseId: string) => {
+    if (!confirm("Are you sure you want to delete this course?")) return;
+
+    try {
+      const { error } = await supabase
+        .from("courses")
+        .delete()
+        .eq("id", courseId);
+
+      if (error) throw error;
+
+      setCourses((prev) => prev.filter((c) => c.id !== courseId));
+      setStats((prev) => ({ ...prev, totalCourses: prev.totalCourses - 1 }));
+      toast({
+        title: "Course Deleted",
+        description: "The course has been deleted",
+      });
+    } catch (error) {
+      console.error("Error deleting course:", error);
+      toast({
+        title: "Error",
+        description: "Failed to delete course",
+        variant: "destructive",
+      });
+    }
   };
 
   const menuItems = [
@@ -229,7 +360,7 @@ const AdminDashboard = () => {
             {activeTab === "overview" && (
               <div className="space-y-8">
                 {/* Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
                   <div className="bg-card rounded-xl p-6 shadow-card">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
@@ -260,8 +391,8 @@ const AdminDashboard = () => {
                         <BookOpen className="w-6 h-6 text-secondary-foreground" />
                       </div>
                       <div>
-                        <p className="text-sm text-muted-foreground">Instructors</p>
-                        <p className="text-2xl font-bold text-foreground">{stats.totalInstructors}</p>
+                        <p className="text-sm text-muted-foreground">Courses</p>
+                        <p className="text-2xl font-bold text-foreground">{stats.totalCourses}</p>
                       </div>
                     </div>
                   </div>
@@ -274,6 +405,18 @@ const AdminDashboard = () => {
                       <div>
                         <p className="text-sm text-muted-foreground">New This Month</p>
                         <p className="text-2xl font-bold text-foreground">{stats.newUsersThisMonth}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-card rounded-xl p-6 shadow-card">
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Users className="w-6 h-6 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Instructors</p>
+                        <p className="text-2xl font-bold text-foreground">{stats.totalInstructors}</p>
                       </div>
                     </div>
                   </div>
@@ -398,30 +541,61 @@ const AdminDashboard = () => {
 
             {/* Courses Tab */}
             {activeTab === "courses" && (
-              <div className="bg-card rounded-xl p-6 shadow-card">
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-semibold text-foreground">Course Management</h2>
-                  <Button>
-                    <BookOpen className="w-4 h-4 mr-2" />
+              <div className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-semibold text-foreground">
+                    All Courses ({courses.length})
+                  </h2>
+                  <Button onClick={() => setIsFormOpen(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
                     Add Course
                   </Button>
                 </div>
-                <div className="text-center py-12 text-muted-foreground">
-                  <BookOpen className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>Course management coming soon.</p>
-                  <p className="text-sm">Create and manage nursing courses here.</p>
-                </div>
+
+                {courses.length === 0 ? (
+                  <div className="bg-card rounded-xl p-12 shadow-card text-center">
+                    <BookOpen className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-foreground mb-2">No courses yet</h3>
+                    <p className="text-muted-foreground mb-6">
+                      Create your first course to get started
+                    </p>
+                    <Button onClick={() => setIsFormOpen(true)}>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Create Course
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {courses.map((course) => (
+                      <CourseCard
+                        key={course.id}
+                        {...course}
+                        isAdmin
+                        onEdit={(id) => {
+                          const courseToEdit = courses.find((c) => c.id === id);
+                          if (courseToEdit) setEditingCourse(courseToEdit);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Messages Tab */}
             {activeTab === "messages" && (
               <div className="bg-card rounded-xl p-6 shadow-card">
-                <h2 className="text-xl font-semibold text-foreground mb-6">Messages</h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-xl font-semibold text-foreground">Chat Management</h2>
+                  <Button onClick={() => navigate("/chat")}>
+                    <MessageSquare className="w-4 h-4 mr-2" />
+                    Open Chat
+                  </Button>
+                </div>
                 <div className="text-center py-12 text-muted-foreground">
                   <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>Message moderation coming soon.</p>
-                  <p className="text-sm">Monitor and manage community messages here.</p>
+                  <p>Access the chat system to manage conversations.</p>
+                  <p className="text-sm">Create rooms and moderate discussions.</p>
                 </div>
               </div>
             )}
@@ -432,14 +606,53 @@ const AdminDashboard = () => {
                 <h2 className="text-xl font-semibold text-foreground mb-6">Settings</h2>
                 <div className="text-center py-12 text-muted-foreground">
                   <Settings className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                  <p>Platform settings coming soon.</p>
-                  <p className="text-sm">Configure platform settings here.</p>
+                  <p>Settings and configuration coming soon.</p>
                 </div>
               </div>
             )}
           </>
         )}
       </main>
+
+      {/* Create Course Dialog */}
+      <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Create New Course</DialogTitle>
+          </DialogHeader>
+          <CourseForm
+            onSubmit={handleCreateCourse}
+            onCancel={() => setIsFormOpen(false)}
+            isLoading={formLoading}
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Course Dialog */}
+      <Dialog open={!!editingCourse} onOpenChange={() => setEditingCourse(null)}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Course</DialogTitle>
+          </DialogHeader>
+          {editingCourse && (
+            <CourseForm
+              initialData={{
+                title: editingCourse.title,
+                description: editingCourse.description || "",
+                image_url: editingCourse.image_url || "",
+                instructor_name: editingCourse.instructor_name || "",
+                duration: editingCourse.duration || "",
+                level: editingCourse.level || "Beginner",
+                price: editingCourse.price || 0,
+                is_published: editingCourse.is_published,
+              }}
+              onSubmit={handleUpdateCourse}
+              onCancel={() => setEditingCourse(null)}
+              isLoading={formLoading}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
