@@ -103,7 +103,7 @@ const CourseCard = ({
                 onClick={() => onEnroll(id)}
                 disabled={isEnrolled}
               >
-                {isEnrolled ? 'Enrolled' : 'Enroll Now'}
+                {isEnrolled ? 'Continue Learning' : 'Start Learning'}
               </Button>
             )}
           </div>
