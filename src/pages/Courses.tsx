@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import Header from "@/components/layout/Header";
@@ -27,6 +28,7 @@ const Courses = () => {
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
 
   useEffect(() => {
     fetchCourses();
@@ -63,44 +65,17 @@ const Courses = () => {
     }
   };
 
-  const handleEnroll = async (courseId: string) => {
+  const handleStartLearning = (courseId: string) => {
     if (!user) {
       toast({
         title: "Sign in required",
-        description: "Please sign in to enroll in courses",
+        description: "Please sign in to access courses",
         variant: "destructive"
       });
+      navigate('/auth');
       return;
     }
-
-    const { error } = await supabase
-      .from('course_enrollments')
-      .insert({
-        course_id: courseId,
-        user_id: user.id
-      });
-
-    if (error) {
-      if (error.code === '23505') {
-        toast({
-          title: "Already enrolled",
-          description: "You are already enrolled in this course"
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: "Failed to enroll in course",
-          variant: "destructive"
-        });
-      }
-      return;
-    }
-
-    setEnrolledCourses(prev => [...prev, courseId]);
-    toast({
-      title: "Enrolled!",
-      description: "You have been successfully enrolled in this course"
-    });
+    navigate(`/courses/${courseId}`);
   };
 
   const filteredCourses = courses.filter(course =>
@@ -160,7 +135,7 @@ const Courses = () => {
               <CourseCard
                 key={course.id}
                 {...course}
-                onEnroll={handleEnroll}
+                onEnroll={handleStartLearning}
                 isEnrolled={enrolledCourses.includes(course.id)}
               />
             ))}
