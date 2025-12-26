@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Send, ArrowLeft } from "lucide-react";
+import { Send, ArrowLeft, Paperclip, Image, FileText, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface Message {
@@ -13,6 +13,8 @@ interface Message {
   created_at: string;
   sender_id: string;
   is_read: boolean;
+  attachment_url?: string | null;
+  attachment_type?: string | null;
 }
 
 interface DirectMessageProps {
@@ -26,7 +28,10 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -103,16 +108,73 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
       .eq('id', messageId);
   };
 
+  const uploadFile = async (file: File): Promise<{ url: string; type: string } | null> => {
+    if (!user) return null;
+    
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+    
+    const { data, error } = await supabase.storage
+      .from('chat-attachments')
+      .upload(fileName, file);
+    
+    if (error) {
+      console.error('Upload error:', error);
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload file",
+        variant: "destructive"
+      });
+      return null;
+    }
+    
+    const { data: { publicUrl } } = supabase.storage
+      .from('chat-attachments')
+      .getPublicUrl(data.path);
+    
+    const isImage = file.type.startsWith('image/');
+    return { url: publicUrl, type: isImage ? 'image' : 'document' };
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: "Maximum file size is 10MB",
+          variant: "destructive"
+        });
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !user) return;
+    if ((!newMessage.trim() && !selectedFile) || !user) return;
+
+    setUploading(true);
+    
+    let attachmentData: { url: string; type: string } | null = null;
+    
+    if (selectedFile) {
+      attachmentData = await uploadFile(selectedFile);
+      if (!attachmentData && !newMessage.trim()) {
+        setUploading(false);
+        return;
+      }
+    }
 
     const { error } = await supabase
       .from('private_messages')
       .insert({
         conversation_id: conversationId,
         sender_id: user.id,
-        content: newMessage.trim()
+        content: newMessage.trim() || (attachmentData ? 'Sent an attachment' : ''),
+        attachment_url: attachmentData?.url || null,
+        attachment_type: attachmentData?.type || null
       });
 
     if (error) {
@@ -121,6 +183,7 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
         description: "Failed to send message",
         variant: "destructive"
       });
+      setUploading(false);
       return;
     }
 
@@ -131,6 +194,8 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
       .eq('id', conversationId);
 
     setNewMessage("");
+    setSelectedFile(null);
+    setUploading(false);
   };
 
   const formatTime = (dateString: string) => {
@@ -143,6 +208,33 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
     }
     return date.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + 
            date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const renderAttachment = (message: Message) => {
+    if (!message.attachment_url) return null;
+    
+    if (message.attachment_type === 'image') {
+      return (
+        <img 
+          src={message.attachment_url} 
+          alt="Attachment" 
+          className="max-w-[200px] rounded-lg mt-2 cursor-pointer hover:opacity-90"
+          onClick={() => window.open(message.attachment_url!, '_blank')}
+        />
+      );
+    }
+    
+    return (
+      <a 
+        href={message.attachment_url} 
+        target="_blank" 
+        rel="noopener noreferrer"
+        className="flex items-center gap-2 mt-2 text-sm underline hover:no-underline"
+      >
+        <FileText className="w-4 h-4" />
+        View Document
+      </a>
+    );
   };
 
   return (
@@ -187,7 +279,8 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
                         ? 'bg-primary text-primary-foreground rounded-br-md' 
                         : 'bg-muted text-foreground rounded-bl-md'
                     }`}>
-                      {message.content}
+                      {message.content !== 'Sent an attachment' && message.content}
+                      {renderAttachment(message)}
                     </div>
                     <span className="text-xs text-muted-foreground mt-1 block">
                       {formatTime(message.created_at)}
@@ -203,17 +296,58 @@ const DirectMessage = ({ conversationId, recipientName, recipientEmail, onBack }
         )}
       </ScrollArea>
 
+      {/* Selected File Preview */}
+      {selectedFile && (
+        <div className="px-4 py-2 bg-muted/50 border-t border-border flex items-center gap-2">
+          {selectedFile.type.startsWith('image/') ? (
+            <Image className="w-4 h-4 text-muted-foreground" />
+          ) : (
+            <FileText className="w-4 h-4 text-muted-foreground" />
+          )}
+          <span className="text-sm text-foreground truncate flex-1">{selectedFile.name}</span>
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="h-6 w-6" 
+            onClick={() => setSelectedFile(null)}
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+      )}
+
       {/* Input */}
       <form onSubmit={sendMessage} className="p-4 border-t border-border bg-card">
         <div className="flex gap-2">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileSelect}
+            className="hidden"
+            accept="image/*,.pdf,.doc,.docx,.txt"
+          />
+          <Button 
+            type="button" 
+            variant="ghost" 
+            size="icon"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+          >
+            <Paperclip className="w-4 h-4" />
+          </Button>
           <Input
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
             placeholder="Type a message..."
             className="flex-1"
+            disabled={uploading}
           />
-          <Button type="submit" disabled={!newMessage.trim()}>
-            <Send className="w-4 h-4" />
+          <Button type="submit" disabled={(!newMessage.trim() && !selectedFile) || uploading}>
+            {uploading ? (
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-foreground"></div>
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
           </Button>
         </div>
       </form>

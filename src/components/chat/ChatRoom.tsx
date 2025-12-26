@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Send, Users, Circle } from "lucide-react";
+import { Send, Users, Circle, Paperclip, Image, FileText, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface Message {
@@ -12,6 +12,8 @@ interface Message {
   content: string;
   created_at: string;
   user_id: string;
+  attachment_url?: string | null;
+  attachment_type?: string | null;
   profiles?: {
     full_name: string | null;
     email: string;
@@ -34,7 +36,10 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
   const [newMessage, setNewMessage] = useState("");
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -132,6 +137,8 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
         content,
         created_at,
         user_id,
+        attachment_url,
+        attachment_type,
         profiles!messages_user_id_fkey (
           full_name,
           email
@@ -159,6 +166,8 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
         content: msg.content,
         created_at: msg.created_at,
         user_id: msg.user_id,
+        attachment_url: msg.attachment_url,
+        attachment_type: msg.attachment_type,
         profiles: Array.isArray(msg.profiles) ? msg.profiles[0] : msg.profiles
       })) || [];
       setMessages(transformedMessages);
@@ -180,16 +189,73 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
       }, { onConflict: 'user_id' });
   };
 
+  const uploadFile = async (file: File): Promise<{ url: string; type: string } | null> => {
+    if (!user) return null;
+    
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+    
+    const { data, error } = await supabase.storage
+      .from('chat-attachments')
+      .upload(fileName, file);
+    
+    if (error) {
+      console.error('Upload error:', error);
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload file",
+        variant: "destructive"
+      });
+      return null;
+    }
+    
+    const { data: { publicUrl } } = supabase.storage
+      .from('chat-attachments')
+      .getPublicUrl(data.path);
+    
+    const isImage = file.type.startsWith('image/');
+    return { url: publicUrl, type: isImage ? 'image' : 'document' };
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({
+          title: "File too large",
+          description: "Maximum file size is 10MB",
+          variant: "destructive"
+        });
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !user) return;
+    if ((!newMessage.trim() && !selectedFile) || !user) return;
+
+    setUploading(true);
+    
+    let attachmentData: { url: string; type: string } | null = null;
+    
+    if (selectedFile) {
+      attachmentData = await uploadFile(selectedFile);
+      if (!attachmentData && !newMessage.trim()) {
+        setUploading(false);
+        return;
+      }
+    }
 
     const { error } = await supabase
       .from('messages')
       .insert({
         room_id: roomId,
         user_id: user.id,
-        content: newMessage.trim()
+        content: newMessage.trim() || (attachmentData ? 'Sent an attachment' : ''),
+        attachment_url: attachmentData?.url || null,
+        attachment_type: attachmentData?.type || null
       });
 
     if (error) {
@@ -198,10 +264,13 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
         description: "Failed to send message",
         variant: "destructive"
       });
+      setUploading(false);
       return;
     }
 
     setNewMessage("");
+    setSelectedFile(null);
+    setUploading(false);
   };
 
   const formatTime = (dateString: string) => {
@@ -209,6 +278,33 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
       hour: '2-digit', 
       minute: '2-digit' 
     });
+  };
+
+  const renderAttachment = (message: Message) => {
+    if (!message.attachment_url) return null;
+    
+    if (message.attachment_type === 'image') {
+      return (
+        <img 
+          src={message.attachment_url} 
+          alt="Attachment" 
+          className="max-w-[200px] rounded-lg mt-2 cursor-pointer hover:opacity-90"
+          onClick={() => window.open(message.attachment_url!, '_blank')}
+        />
+      );
+    }
+    
+    return (
+      <a 
+        href={message.attachment_url} 
+        target="_blank" 
+        rel="noopener noreferrer"
+        className="flex items-center gap-2 mt-2 text-sm underline hover:no-underline"
+      >
+        <FileText className="w-4 h-4" />
+        View Document
+      </a>
+    );
   };
 
   return (
@@ -259,7 +355,8 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
                           ? 'bg-primary text-primary-foreground' 
                           : 'bg-muted text-foreground'
                       }`}>
-                        {message.content}
+                        {message.content !== 'Sent an attachment' && message.content}
+                        {renderAttachment(message)}
                       </div>
                     </div>
                   </div>
@@ -269,17 +366,58 @@ const ChatRoom = ({ roomId, roomName }: ChatRoomProps) => {
           )}
         </ScrollArea>
 
+        {/* Selected File Preview */}
+        {selectedFile && (
+          <div className="px-4 py-2 bg-muted/50 border-t border-border flex items-center gap-2">
+            {selectedFile.type.startsWith('image/') ? (
+              <Image className="w-4 h-4 text-muted-foreground" />
+            ) : (
+              <FileText className="w-4 h-4 text-muted-foreground" />
+            )}
+            <span className="text-sm text-foreground truncate flex-1">{selectedFile.name}</span>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              className="h-6 w-6" 
+              onClick={() => setSelectedFile(null)}
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+        )}
+
         {/* Input */}
         <form onSubmit={sendMessage} className="p-4 border-t border-border bg-card">
           <div className="flex gap-2">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileSelect}
+              className="hidden"
+              accept="image/*,.pdf,.doc,.docx,.txt"
+            />
+            <Button 
+              type="button" 
+              variant="ghost" 
+              size="icon"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+            >
+              <Paperclip className="w-4 h-4" />
+            </Button>
             <Input
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
               placeholder="Type a message..."
               className="flex-1"
+              disabled={uploading}
             />
-            <Button type="submit" disabled={!newMessage.trim()}>
-              <Send className="w-4 h-4" />
+            <Button type="submit" disabled={(!newMessage.trim() && !selectedFile) || uploading}>
+              {uploading ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-foreground"></div>
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
             </Button>
           </div>
         </form>
