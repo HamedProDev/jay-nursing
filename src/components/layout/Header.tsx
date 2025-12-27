@@ -11,6 +11,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { Stethoscope } from 'lucide-react';
+
+const App = () => {
+  return (
+    <Stethoscope />
+  );
+};
+
+
+
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { user, isAdmin, signOut, loading } = useAuth();
@@ -34,7 +44,8 @@ const Header = () => {
         <nav className="flex justify-between items-center py-5">
           {/* Logo */}
           <a href="/" className="flex items-center gap-2 text-2xl font-bold text-primary">
-            <Heart className="w-8 h-8 text-primary-light" />
+            <Stethoscope className="w-8 h-8 text-primary-light" />
+            <div className="icon-stethoscope"> </div>
             <span>Jay Nursing</span>
           </a>
 

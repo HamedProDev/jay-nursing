@@ -1,4 +1,13 @@
 import { Heart, Mail, Phone, MapPin } from "lucide-react";
+import { Stethoscope } from 'lucide-react';
+
+const App = () => {
+  return (
+    <Stethoscope />
+  );
+};
+
+
 
 const Footer = () => {
   const footerLinks = {
@@ -28,24 +37,24 @@ const Footer = () => {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2 text-2xl font-bold mb-4">
-              <Heart className="w-7 h-7" />
+              <Stethoscope className="w-7 h-7" />
               <span>Jay Nursing</span>
             </div>
             <p className="text-secondary opacity-90 mb-6">
               Empowering future nurses with quality education and a supportive community.
             </p>
             <div className="flex flex-col gap-3 text-secondary">
-              <a href="mailto:info@jaynursing.com" className="flex items-center gap-2 hover:text-primary-foreground transition-colors">
+              <a href="mailto:hamedhussein001@gmail.com" className="flex items-center gap-2 hover:text-primary-foreground transition-colors" >
                 <Mail className="w-4 h-4" />
-                info@jaynursing.com
+                hamedhussein001@gmail.com
               </a>
               <a href="tel:+1234567890" className="flex items-center gap-2 hover:text-primary-foreground transition-colors">
                 <Phone className="w-4 h-4" />
-                (123) 456-7890
+                (250) 795 203 726
               </a>
               <span className="flex items-center gap-2">
                 <MapPin className="w-4 h-4" />
-                123 Health Street, Medical City
+                Kigli,Gasabo
               </span>
             </div>
           </div>
@@ -95,7 +104,7 @@ const Footer = () => {
 
         {/* Copyright */}
         <div className="border-t border-primary-foreground/10 pt-8 text-center text-secondary">
-          <p>&copy; {new Date().getFullYear()} Jay Nursing. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} Jay Nursing. by <a href="https://hahupro.vercel.app" style={{textDecoration:'underline'}} target="_blank">Hamed Hussein</a></p>
         </div>
       </div>
     </footer>
